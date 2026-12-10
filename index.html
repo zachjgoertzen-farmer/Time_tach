@@ -207,6 +207,9 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   function save(touch){ if (touch !== false) st.modified = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
 
   var $ = function(id){ return document.getElementById(id); };
+  var CAP = window.Capacitor;
+  var IS_NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+  function plug(n){ return CAP && CAP.Plugins && CAP.Plugins[n]; }
   var pad = function(n){ return (n < 10 ? '0' : '') + n; };
   function dayKey(ms){ var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
   function keyToMs(k){ var p = k.split('-'); return new Date(+p[0], +p[1]-1, +p[2]).getTime(); }
@@ -467,6 +470,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   $('iCopy').addEventListener('click', function(){ copyText(invText(invData())); });
   $('iShare').addEventListener('click', function(){
     var txt = invText(invData());
+    if (IS_NATIVE && plug('Share')) { plug('Share').share({ title: 'Invoice', text: txt }).catch(function(){}); return; }
     if (navigator.share) {
       try {
         navigator.share({ title: 'Invoice', text: txt }).catch(function(err){ if (!err || err.name !== 'AbortError') copyText(txt); });
@@ -495,6 +499,17 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
         setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1500);
         done();
       } catch (e) { bmsg('Couldn’t save the file on this device.'); }
+    }
+    if (IS_NATIVE && plug('Filesystem') && plug('Share')) {
+      plug('Filesystem').writeFile({ path: fname, data: json, directory: 'CACHE', encoding: 'utf8' })
+        .then(function(r){ return plug('Share').share({ title: 'Shop Hours backup', files: [r.uri] }); })
+        .then(done)
+        .catch(function(err){
+          var m = String((err && err.message) || err || '');
+          if (/cancel/i.test(m)) return;
+          bmsg('Couldn’t save the file: ' + m);
+        });
+      return;
     }
     var canShare = false;
     try { canShare = !!(file && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
@@ -544,7 +559,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   }
   function renderInstall(){
     var card = $('install');
-    if (isStandalone()) { card.hidden = true; $('instNote').hidden = true; return; }
+    if (IS_NATIVE || isStandalone()) { card.hidden = true; $('instNote').hidden = true; return; }
     card.hidden = false;
     $('instBtn').hidden = !deferred; $('instNote').hidden = !deferred;
     $('instStatus').textContent = deferred
@@ -565,6 +580,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
     navigator.serviceWorker.ready.then(function(){ swReady = true; renderInstall(); }, function(){});
   }
   renderInstall();
+  if (IS_NATIVE) { $('iPrint').hidden = true; }
 
   renderAll();
   setInterval(function(){
@@ -573,7 +589,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
 })();
 </script>
 <script>
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
   window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
 }
 </script>
