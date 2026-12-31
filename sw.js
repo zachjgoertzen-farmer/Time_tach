@@ -1,5 +1,5 @@
 // Caches the app so it opens offline. Bump CACHE when you change any file.
-var CACHE = 'shop-hours-v4';
+var CACHE = 'shop-hours-v5';
 var FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {

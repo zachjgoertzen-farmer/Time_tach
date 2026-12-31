@@ -117,17 +117,6 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   </section>
 
   <section class="card">
-    <h2>Add billed hours</h2>
-    <form id="jobForm" novalidate>
-      <label class="wide">Vehicle<input type="text" id="jVeh" placeholder="2014 F-150, Smith" autocomplete="off"></label>
-      <label>Billed hours<input type="number" id="jHrs" inputmode="decimal" step="0.1" min="0" placeholder="2.5"></label>
-      <label>Date<input type="date" id="jDate"></label>
-      <p class="msg" id="jMsg" role="alert"></p>
-      <button class="add wide" type="submit">Add billed hours</button>
-    </form>
-  </section>
-
-  <section class="card">
     <h2>Add shift manually</h2>
     <form id="addForm" novalidate>
       <label class="wide">Date<input type="date" id="fDate" required></label>
@@ -164,8 +153,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   <section class="card">
     <h2>Pay rates</h2>
     <form id="rateForm" novalidate>
-      <label>Base pay per clocked hour ($)<input type="number" id="rBase" inputmode="decimal" step="0.01" min="0"></label>
-      <label>Extra pay per billed hour ($)<input type="number" id="rBill" inputmode="decimal" step="0.01" min="0"></label>
+      <label class="wide">Base pay per clocked hour ($)<input type="number" id="rBase" inputmode="decimal" step="0.01" min="0"></label>
     </form>
   </section>
   <section class="card" id="backup">
@@ -231,10 +219,9 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
     return l;
   }
   function sum(test){
-    var clock = 0, billed = 0;
+    var clock = 0;
     shifts().forEach(function(e){ if (test(dayKey(e.start))) clock += e.end - e.start; });
-    st.jobs.forEach(function(j){ if (test(j.day)) billed += j.hours; });
-    return { clock: clock, billed: billed, pay: clock / 36e5 * st.base + billed * st.bill };
+    return { clock: clock, pay: clock / 36e5 * st.base };
   }
 
   function renderTotals(){
@@ -242,9 +229,9 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
     var t = sum(function(k){ return k === today; });
     var w = sum(function(k){ return keyToMs(k) >= ws; });
     $('pToday').textContent = money(t.pay);
-    $('sToday').textContent = fmtDur(t.clock) + ' clocked, ' + hrs(t.billed) + ' billed';
+    $('sToday').textContent = fmtDur(t.clock) + ' clocked';
     $('pWeek').textContent = money(w.pay);
-    $('sWeek').textContent = fmtDur(w.clock) + ' clocked, ' + hrs(w.billed) + ' billed';
+    $('sWeek').textContent = fmtDur(w.clock) + ' clocked';
   }
 
   function renderPunch(){
@@ -276,20 +263,18 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   function renderList(){
     var box = $('list'); box.innerHTML = '';
     var days = {};
-    function g(k){ return days[k] || (days[k] = { shifts: [], jobs: [] }); }
+    function g(k){ return days[k] || (days[k] = { shifts: [] }); }
     st.entries.forEach(function(e){ g(dayKey(e.start)).shifts.push(e); });
-    st.jobs.forEach(function(j){ g(j.day).jobs.push(j); });
     var keys = Object.keys(days).sort().reverse();
-    if (!keys.length) { box.appendChild(el('p', 'empty', 'Nothing yet. Clock in or add billed hours above.')); return; }
+    if (!keys.length) { box.appendChild(el('p', 'empty', 'Nothing yet. Clock in or add a shift above.')); return; }
 
     keys.forEach(function(k){
-      var d = days[k], clock = 0, billed = 0;
+      var d = days[k], clock = 0;
       d.shifts.forEach(function(e){ clock += e.end - e.start; });
-      d.jobs.forEach(function(j){ billed += j.hours; });
       var h = el('div', 'day'); h.appendChild(el('span', '', fmtDay(k)));
-      h.appendChild(el('small', '', money(clock / 36e5 * st.base + billed * st.bill)));
+      h.appendChild(el('small', '', money(clock / 36e5 * st.base)));
       box.appendChild(h);
-      box.appendChild(el('div', 'daysub', fmtDur(clock) + ' clocked, ' + hrs(billed) + ' billed hours'));
+      box.appendChild(el('div', 'daysub', fmtDur(clock) + ' clocked'));
 
       d.shifts.sort(function(a,b){ return a.start - b.start; }).forEach(function(e){
         var r = el('div', 'row'), n = el('span', 'name', fmtTime(e.start) + ' – ' + fmtTime(e.end));
@@ -297,14 +282,6 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
         r.appendChild(n);
         r.appendChild(el('span', 'amt', money((e.end - e.start) / 36e5 * st.base)));
         r.appendChild(delBtn(e.id, function(){ st.entries = st.entries.filter(function(x){ return x.id !== e.id; }); }));
-        box.appendChild(r);
-      });
-      d.jobs.sort(function(a,b){ return a.ts - b.ts; }).forEach(function(j){
-        var r = el('div', 'row'), n = el('span', 'name', j.vehicle);
-        n.appendChild(el('em', '', hrs(j.hours) + ' billed hours'));
-        r.appendChild(n);
-        r.appendChild(el('span', 'amt', money(j.hours * st.bill)));
-        r.appendChild(delBtn(j.id, function(){ st.jobs = st.jobs.filter(function(x){ return x.id !== j.id; }); }));
         box.appendChild(r);
       });
     });
@@ -322,19 +299,6 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
     pending = null; save(); renderAll();
   });
 
-  $('jDate').value = dayKey(Date.now());
-  $('jobForm').addEventListener('submit', function(ev){
-    ev.preventDefault();
-    var msg = $('jMsg'); msg.textContent = '';
-    var v = $('jVeh').value.trim(), h = parseFloat($('jHrs').value), d = $('jDate').value;
-    if (!v) { msg.textContent = 'Enter the vehicle.'; return; }
-    if (!(h > 0)) { msg.textContent = 'Enter billed hours greater than 0.'; return; }
-    if (!d) { msg.textContent = 'Pick a date.'; return; }
-    st.jobs.push({ id: uid(), vehicle: v, hours: h, day: d, ts: Date.now() });
-    $('jVeh').value = ''; $('jHrs').value = '';
-    save(); renderAll(); $('jVeh').focus();
-  });
-
   $('fDate').value = dayKey(Date.now());
   $('addForm').addEventListener('submit', function(ev){
     ev.preventDefault();
@@ -350,14 +314,14 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
     save(); renderAll();
   });
 
-  $('rBase').value = st.base; $('rBill').value = st.bill;
+  $('rBase').value = st.base;
   function rate(id, key){
     $(id).addEventListener('input', function(){
       var n = parseFloat($(id).value);
       if (n >= 0) { st[key] = n; save(); renderTotals(); renderList(); }
     });
   }
-  rate('rBase', 'base'); rate('rBill', 'bill');
+  rate('rBase', 'base');
   $('rateForm').addEventListener('submit', function(e){ e.preventDefault(); });
 
   // ---- Invoice sheet ----
@@ -365,7 +329,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
   function fmtLong(k){ return new Date(keyToMs(k)).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); }
   function fmtShortDay(k){ return new Date(keyToMs(k)).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); }
   function invData(){
-    var from = $('iFrom').value, to = $('iTo').value, map = {}, days = [], jobs = [];
+    var from = $('iFrom').value, to = $('iTo').value, map = {}, days = [];
     st.entries.forEach(function(e){
       var k = dayKey(e.start);
       if ((from && k < from) || (to && k > to)) return;
@@ -378,14 +342,9 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
       d.times = d.spans.map(function(x){ return fmtTime(x.s) + ' – ' + fmtTime(x.e); }).join(', ');
       d.hours = d.ms / 36e5; d.amt = r2(d.hours * st.base); days.push(d);
     });
-    st.jobs.slice().sort(function(a, b){ return a.day < b.day ? -1 : a.day > b.day ? 1 : a.ts - b.ts; }).forEach(function(j){
-      if ((from && j.day < from) || (to && j.day > to)) return;
-      jobs.push({ key: j.day, vehicle: j.vehicle, hours: j.hours, amt: r2(j.hours * st.bill) });
-    });
-    var o = { from: from, to: to, days: days, jobs: jobs, clockHrs: 0, clockAmt: 0, billedHrs: 0, billedAmt: 0 };
+    var o = { from: from, to: to, days: days, clockHrs: 0, clockAmt: 0 };
     days.forEach(function(d){ o.clockHrs += d.hours; o.clockAmt += d.amt; });
-    jobs.forEach(function(j){ o.billedHrs += j.hours; o.billedAmt += j.amt; });
-    o.clockAmt = r2(o.clockAmt); o.billedAmt = r2(o.billedAmt); o.total = r2(o.clockAmt + o.billedAmt);
+    o.clockAmt = r2(o.clockAmt); o.total = o.clockAmt;
     return o;
   }
   function period(o){ return (o.from ? fmtLong(o.from) : 'Start') + ' – ' + (o.to ? fmtLong(o.to) : 'Today'); }
@@ -409,13 +368,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
       o.days.forEach(function(d){ L.push(fmtShortDay(d.key) + ': ' + d.times + ', ' + hrs(d.hours) + ' h, ' + money(d.amt)); });
       L.push('');
     }
-    if (o.jobs.length) {
-      L.push('VEHICLES');
-      o.jobs.forEach(function(j){ L.push(fmtShortDay(j.key) + ': ' + j.vehicle + ', ' + hrs(j.hours) + ' billed h, ' + money(j.amt)); });
-      L.push('');
-    }
     L.push(hrs(o.clockHrs) + ' clocked hours at ' + money(st.base) + '/hr: ' + money(o.clockAmt));
-    L.push(hrs(o.billedHrs) + ' billed hours at ' + money(st.bill) + '/hr: ' + money(o.billedAmt));
     L.push('TOTAL: ' + money(o.total));
     return L.join('\n');
   }
@@ -425,18 +378,13 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
     s.appendChild(el('h3', '', 'Invoice' + (st.name ? ' – ' + st.name : '')));
     s.appendChild(el('div', 'meta', period(o)));
     box.appendChild(s);
-    if (!o.days.length && !o.jobs.length) { s.appendChild(el('p', 'empty', 'No hours or vehicles in this date range.')); return; }
+    if (!o.days.length) { s.appendChild(el('p', 'empty', 'No hours in this date range.')); return; }
     if (o.days.length) {
       s.appendChild(el('h4', '', 'Hours worked'));
       s.appendChild(tbl(['Date', 'Time', 'Hours', 'Amount'], o.days.map(function(d){ return [fmtShortDay(d.key), d.times, hrs(d.hours), money(d.amt)]; }), 2));
     }
-    if (o.jobs.length) {
-      s.appendChild(el('h4', '', 'Vehicles worked on'));
-      s.appendChild(tbl(['Date', 'Vehicle', 'Billed hrs', 'Amount'], o.jobs.map(function(j){ return [fmtShortDay(j.key), j.vehicle, hrs(j.hours), money(j.amt)]; }), 2));
-    }
     var sum = el('div', 'sum');
     sum.appendChild(srow('', hrs(o.clockHrs) + ' clocked hours at ' + money(st.base) + '/hr', money(o.clockAmt)));
-    sum.appendChild(srow('', hrs(o.billedHrs) + ' billed hours at ' + money(st.bill) + '/hr', money(o.billedAmt)));
     sum.appendChild(srow('grand', 'Total', money(o.total)));
     s.appendChild(sum);
   }
@@ -543,7 +491,7 @@ th.r,td.r{text-align:right;padding-right:0;white-space:nowrap}
       if (!st.name && typeof p.name === 'string') { st.name = p.name; $('iName').value = p.name; }
       if (!addE && !addJ) { bmsg('Loaded. Everything in that file was already here.'); return; }
       save(); renderAll();
-      bmsg('Loaded. Added ' + addE + ' shift' + (addE === 1 ? '' : 's') + ' and ' + addJ + ' vehicle entr' + (addJ === 1 ? 'y' : 'ies') + '.');
+      bmsg('Loaded. Added ' + addE + ' shift' + (addE === 1 ? '' : 's') + '.');
     };
     rd.readAsText(f);
   }
